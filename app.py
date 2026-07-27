@@ -14,11 +14,13 @@ class AdCreate(BaseModel):
     price: float
     author: str
 
+
 class AdUpdate(BaseModel):
     title: Optional[str] = None
     description: Optional[str] = None
     price: Optional[float] = None
     author: Optional[str] = None
+
 
 class AdResponse(BaseModel):
     id: int
@@ -60,7 +62,6 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Доска объявлений API", lifespan=lifespan)
 
 
-
 @app.post("/advertisement", response_model=AdResponse, status_code=201)
 async def create_ad(ad: AdCreate, request: Request):
     created_at = datetime.now()
@@ -89,8 +90,8 @@ async def update_ad(advertisement_id: int, ad: AdUpdate, request: Request):
 
         row = await conn.fetchrow('SELECT id FROM advertisements WHERE id = $1', advertisement_id)
         if not row:
-            raise HTTPException(status_code=404, detail="Объявление не найдено")
-
+            raise HTTPException(
+                status_code=404, detail="Объявление не найдено")
 
         update_data = ad.model_dump(exclude_unset=True)
         if not update_data:
@@ -115,7 +116,8 @@ async def delete_ad(advertisement_id: int, request: Request):
     async with request.app.state.pool.acquire() as conn:
         row = await conn.fetchrow('SELECT id FROM advertisements WHERE id = $1', advertisement_id)
         if not row:
-            raise HTTPException(status_code=404, detail="Объявление не найдено")
+            raise HTTPException(
+                status_code=404, detail="Объявление не найдено")
         await conn.execute('DELETE FROM advertisements WHERE id = $1', advertisement_id)
     return {"status": "success"}
 
@@ -125,14 +127,17 @@ async def search_ads(
     request: Request,
     title: Optional[str] = None,
     author: Optional[str] = None,
-    price: Optional[float] = None
+    price: Optional[float] = None,
+    description: Optional[str] = None,        # Добавили поле описания
+    created_at: Optional[datetime] = None     # Добавили поле даты
 ):
     query = "SELECT * FROM advertisements WHERE 1=1"
     values = []
     param_idx = 1
 
     if title:
-        query += f" AND title ILIKE ${param_idx}" # ILIKE для поиска без учета регистра
+        # ILIKE для поиска без учета регистра
+        query += f" AND title ILIKE ${param_idx}"
         values.append(f"%{title}%")
         param_idx += 1
     if author:
@@ -142,6 +147,14 @@ async def search_ads(
     if price is not None:
         query += f" AND price = ${param_idx}"
         values.append(price)
+        param_idx += 1
+    if description:                               # Логика поиска по описанию
+        query += f" AND description ILIKE ${param_idx}"
+        values.append(f"%{description}%")
+        param_idx += 1
+    if created_at:                                # Логика поиска по дате
+        query += f" AND created_at = ${param_idx}"
+        values.append(created_at)
         param_idx += 1
 
     async with request.app.state.pool.acquire() as conn:
